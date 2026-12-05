@@ -348,6 +348,9 @@ def bundled_dependencies(platform_name: str) -> dict[str, str]:
 
 
 def platform_fields(cpu: str, platform_name: str = "macos") -> dict:
+    if platform_name == "linux":
+        from linux_skia import fields
+        return fields(cpu)
     fields = {
         "schema_version": 1,
         "skia_commit": PINNED_SKIA_COMMIT,
@@ -430,6 +433,13 @@ def self_test() -> None:
     assert "skia_use_system_expat=false" in android and "skia_use_fixed_gamma_text=false" in android
     assert not any("apple-macos" in arg for arg in android)
     assert re.fullmatch("[0-9a-f]{40}", PINNED_SKIA_COMMIT)
+    from linux_skia import gn_args, fields
+    linux = dict(arg.split("=", 1) for arg in gn_args())
+    assert linux["target_os"] == '"linux"' and linux["target_cpu"] == '"x64"'
+    assert linux["is_trivial_abi"] == "false" and linux["extra_cflags_cc"] == '["-frtti"]'
+    assert linux["skia_use_x11"] == "false" and linux["skia_use_fontconfig"] == "false"
+    assert not any("apple-macos" in arg for arg in gn_args())
+    assert fields()["cxx_runtime"] == "libstdc++.so.6"
     print("Skia build driver self-test passed")
 
 
@@ -437,7 +447,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", nargs="?", default="all",
                         choices=("sync", "configure", "build", "verify", "all", "print-config"))
-    parser.add_argument("--platform", choices=("macos", "android", "windows"), default="macos")
+    parser.add_argument("--platform", choices=("macos", "android", "windows", "linux"), default="macos")
     parser.add_argument("--clang", type=Path, help="Windows LLVM installation directory")
     parser.add_argument("--cpu", choices=ARCHITECTURES)
     parser.add_argument("--android-sdk", type=Path, default=DEFAULT_ANDROID_SDK)
@@ -454,6 +464,10 @@ def main() -> None:
     if args.platform == "windows":
         from windows_skia import build_windows
         build_windows(args)
+        return
+    if args.platform == "linux":
+        from linux_skia import build_linux
+        build_linux(args)
         return
     android = args.platform == "android"
     cpu = args.cpu or ("arm64" if android or platform.machine() == "arm64" else "x64")

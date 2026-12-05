@@ -1,5 +1,31 @@
 # Skia SDK 维护工具
 
+## Linux x64
+
+需要 Linux x86_64、Clang/Clang++、G++/libstdc++ 开发文件、GNU binutils、Ninja、
+Git 和 Python 3.10+。冒烟图像使用 Pillow（Ubuntu 可安装 `python3-pil`）。
+只同步固定提交及 CPU SDK 所需的六个上游 DEPS，并下载固定 GN，不修改上游跟踪文件。
+
+```sh
+python3 tools/build_skia.py all --platform linux --cpu x64 --jobs 2
+python3 tools/package_skia_sdk.py package --build .local/linux-x64 --destination .
+python3 tools/package_skia_sdk.py verify --sdk linux-x64/release
+python3 tools/smoke_skia_sdk.py --sdk linux-x64/release --compiler clang --font /path/to/font.ttf
+python3 tools/smoke_skia_sdk.py --sdk linux-x64/release --compiler gcc --font /path/to/font.ttf
+```
+
+首次打包时目标目录必须不存在，产物为 `linux-x64/release/lib/libskia.a`，
+与其他平台共用头文件、许可证。保留 CPU 栅格、自带编解码器、FreeType、RTTI 和 PathOps，
+使用 PIC、libstdc++，关闭 Clang trivial ABI、X11/EGL、Fontconfig、系统字体管理器及 GPU 后端。
+消费目标需 C++20、RTTI、清单中的 `consumer_defines`，链接 pthread、dl、m。
+构建检查全部 ELF x86-64 对象、无调试段或本机路径、禁用功能符号、RTTI、PathOps 和整库链接。
+清单记录整库链接得到的 GLIBC/GLIBCXX/CXXABI 版本要求；面向旧发行版时应在旧环境重建。
+
+2026-12-05 本机构建使用 Ubuntu Clang 18.1.3；842 个 ELF 对象的检查和整库运行通过。
+Clang 18.1.3 与 GCC 13.3.0 消费程序均通过全部冒烟，字体使用显式提供的 DejaVuSans.ttf。
+当前整库链接的最高版本要求为 GLIBC_2.38、GLIBCXX_3.4.31 和 CXXABI_1.3。
+日志保留在 `.local/linux-x64-*.log`，摘要为 `.local/linux-x64-validation.json`。
+
 ## 构建
 
 macOS 构建需要 Command Line Tools、Python 3.10+、Git 和 Ninja。构建使用

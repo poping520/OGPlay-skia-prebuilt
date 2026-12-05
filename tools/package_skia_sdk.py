@@ -243,8 +243,8 @@ def package_licenses(source: Path, destination: Path, ndk: AndroidNdk | None = N
 def validate_platform(manifest: dict) -> tuple[str, str]:
     cpu = manifest.get("target_cpu")
     platform_name = manifest.get("platform")
-    if (platform_name not in ("macos", "android") or not isinstance(cpu, str)
-            or cpu not in ARCHITECTURES or (platform_name == "android" and cpu != "arm64")
+    if (platform_name not in ("macos", "android", "linux") or not isinstance(cpu, str)
+            or cpu not in ARCHITECTURES or (platform_name in ("android", "linux") and cpu != ("x64" if platform_name == "linux" else "arm64"))
             or any(manifest.get(key) != value for key, value in platform_fields(cpu, platform_name).items())):
         raise RuntimeError("unexpected Skia platform manifest")
     defines = manifest.get("consumer_defines")
@@ -276,6 +276,12 @@ def verify_sdk(sdk: Path, android_sdk: Path = DEFAULT_ANDROID_SDK) -> dict:
     licensed = verify_licenses(sdk.parent.parent / "licenses")
     if not set(manifest["bundled_dependencies"]) <= licensed:
         raise RuntimeError(f"missing licenses for bundled dependencies in {sdk}")
+    if platform_name == "linux":
+        from linux_skia import verify_archive, whole_link
+        verify_archive(sdk / LIBRARY)
+        if whole_link(sdk / LIBRARY) != manifest.get("whole_archive_symbol_versions"):
+            raise RuntimeError("Linux whole-archive symbol version requirements differ from manifest")
+        return manifest
     ndk = AndroidNdk.from_sdk(android_sdk) if platform_name == "android" else None
     if not ndk:
         preflight()
@@ -297,6 +303,8 @@ def package_sdk(build: Path, root: Path, android_sdk: Path = DEFAULT_ANDROID_SDK
         copy_file(archive, staged / LIBRARY)
         write_manifest(staged / SDK_MANIFEST, {
             **platform_fields(cpu, platform_name),
+            **({key: manifest[key] for key in ("compiler", "whole_archive_symbol_versions")}
+               if platform_name == "linux" else {}),
             "consumer_defines": manifest["consumer_defines"],
             "link_order": [LIBRARY],
             "shared_headers": "include",

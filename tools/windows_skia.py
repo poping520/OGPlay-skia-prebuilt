@@ -178,7 +178,7 @@ def sync_windows(source):
 
     with ThreadPoolExecutor(max_workers=6) as pool:
         list(pool.map(checkout, selected.items()))
-    if not (source / "bin/gn.exe").is_file():
+    if not (source / ("bin/gn.exe" if sys.platform == "win32" else "bin/gn")).is_file():
         for attempt in range(3):
             try:
                 run([sys.executable, "bin/fetch-gn"], source)

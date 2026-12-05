@@ -1,7 +1,11 @@
 # OGPlay Skia Prebuilt SDK
 
+Linux x64 SDK 位于 `linux-x64/release/lib/libskia.a`，与其他平台共用
+`include/` 和 `licenses/`。使用 C++20、RTTI、libstdc++ 与清单中的消费宏，
+链接 pthread、dl、m；构建和验证命令见 [工具说明](tools/README.md#linux-x64)。
+
 此仓库保存 OGPlay 用的可重定位 Skia 静态 SDK。macOS arm64、macOS x64、
-Android arm64（`arm64-v8a`）和 Windows x64 共用根目录 `include/` 与 `licenses/`。
+Android arm64（`arm64-v8a`）、Windows x64 和 Linux x64 共用根目录 `include/` 与 `licenses/`。
 各自的 `release/lib/` 提供一个包含第三方实现的静态库：Windows 为 `skia.lib`，
 其他平台为 `libskia.a`。最低系统版本为
 macOS 13.3 和 Android API 23。

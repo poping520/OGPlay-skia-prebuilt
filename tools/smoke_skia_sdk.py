@@ -58,7 +58,7 @@ def fixtures(root: Path) -> list[Path]:
         + png_chunk(b"IDAT", zlib.compress(row * 12)) + png_chunk(b"IEND", b"")
     )
     for image_format, destination in (("jpeg", jpeg), ("gif", gif)):
-        if sys.platform == "win32":
+        if sys.platform in ("win32", "linux"):
             from PIL import Image
             with Image.open(png) as image:
                 image.save(destination, format=image_format, **({"quality": 100} if image_format == "jpeg" else {}))
@@ -114,12 +114,13 @@ def main() -> None:
     parser.add_argument("--font", type=Path)
     parser.add_argument("--android-sdk", type=Path, default=DEFAULT_ANDROID_SDK)
     parser.add_argument("--serial", help="ADB device serial for the Android smoke test")
-    parser.add_argument("--compiler", choices=("clang-cl", "msvc"), default="clang-cl",
-                        help="Windows smoke consumer compiler")
+    parser.add_argument("--compiler", choices=("clang-cl", "msvc", "clang", "gcc"), default="clang-cl",
+                        help="Windows or Linux smoke consumer compiler")
     args = parser.parse_args()
     sdk = args.sdk.resolve()
     manifest = verify_sdk(sdk, args.android_sdk)
     windows = manifest["platform"] == "windows"
+    linux = manifest["platform"] == "linux"
     cpu = manifest["target_cpu"]
     ndk = AndroidNdk.from_sdk(args.android_sdk) if manifest["platform"] == "android" else None
     label = f"android-{cpu}" if ndk else cpu
@@ -129,6 +130,8 @@ def main() -> None:
         binary = root / "smoke_skia"
         headers = sdk.parent.parent / manifest["shared_headers"]
         compiler = [str(ndk.clang)] if ndk else ["/usr/bin/clang++", *link_flags(cpu)]
+        if linux:
+            compiler = ["g++" if args.compiler == "gcc" else "clang++"]
         command = [*compiler, "-std=c++20", "-frtti", "-I", str(headers)]
         command += [f"-D{define}" for define in manifest["consumer_defines"]]
         command += [str(REPOSITORY_ROOT / "tools/smoke_skia.cpp")]
@@ -162,7 +165,7 @@ def main() -> None:
             if probe.returncode:
                 print("x64: Rosetta unavailable; runtime checks skipped after successful link")
                 return
-        if not windows and not shutil.which("sips"):
+        if not windows and not linux and not shutil.which("sips"):
             raise RuntimeError("sips is required to create smoke test fixtures")
         font = args.font.resolve() if args.font else rom_font()
         start = time.monotonic()
