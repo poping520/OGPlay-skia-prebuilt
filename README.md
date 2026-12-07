@@ -40,3 +40,21 @@ SDK 通过 `-frtti`（Windows 为 `/GR`）开启 C++ RTTI，供 OGPlay 宿主继
 
 本 SDK 使用 FreeType 2。This software is based in part on the work of the Independent
 JPEG Group. 分发时请随附 [许可证](licenses/manifest.json)。
+
+## iOS arm64
+
+| 平台 | 工具链 | 最低系统 | 验证状态 |
+| --- | --- | --- | --- |
+| iOS arm64 | Xcode 26.3 / iPhoneOS 26.2，Apple clang 17 | iOS 14.0 | 仅链接验证，未在设备运行 |
+
+`ios-arm64/release/lib/libskia.a` 使用原版 M157 源码、`target_os="ios"`、
+`target_cpu="arm64"`、`ios_min_target="14.0"`；CPU 栅格、编解码、FreeType、空字体
+管理器、PathOps、RTTI 及所有功能开关沿用 macOS，不启用 GPU 或系统字体。
+消费方使用 C++20 和 RTTI，将平台清单的全部 `consumer_defines` 传给编译器，
+先链接 `libskia.a`，再链接 CoreFoundation、CoreGraphics、ImageIO；无需额外显式系统库。
+这些框架已通过整库和现有消费程序的链接检查。
+
+构建、打包、全部六平台清单校验、852 个发布对象的 arm64/IOS/minos 14.0/sdk 26.2、
+符号、RTTI、PathOps、无 bitcode/本机路径及 `smoke_skia.cpp` 链接均通过。
+**仅链接验证，未在设备运行**；像素、字体、编解码、PathOps 和 RTTI 的运行时冒烟
+留到 OGPlay iOS App 上真机验证。

@@ -243,8 +243,8 @@ def package_licenses(source: Path, destination: Path, ndk: AndroidNdk | None = N
 def validate_platform(manifest: dict) -> tuple[str, str]:
     cpu = manifest.get("target_cpu")
     platform_name = manifest.get("platform")
-    if (platform_name not in ("macos", "android", "linux") or not isinstance(cpu, str)
-            or cpu not in ARCHITECTURES or (platform_name in ("android", "linux") and cpu != ("x64" if platform_name == "linux" else "arm64"))
+    if (platform_name not in ("macos", "android", "linux", "ios") or not isinstance(cpu, str)
+            or cpu not in ARCHITECTURES or (platform_name in ("android", "linux", "ios") and cpu != ("x64" if platform_name == "linux" else "arm64"))
             or any(manifest.get(key) != value for key, value in platform_fields(cpu, platform_name).items())):
         raise RuntimeError("unexpected Skia platform manifest")
     defines = manifest.get("consumer_defines")
@@ -276,6 +276,11 @@ def verify_sdk(sdk: Path, android_sdk: Path = DEFAULT_ANDROID_SDK) -> dict:
     licensed = verify_licenses(sdk.parent.parent / "licenses")
     if not set(manifest["bundled_dependencies"]) <= licensed:
         raise RuntimeError(f"missing licenses for bundled dependencies in {sdk}")
+    if platform_name == "ios":
+        from ios_skia import verify_archive, whole_link
+        verify_archive(sdk / LIBRARY)
+        whole_link(sdk / LIBRARY)
+        return manifest
     if platform_name == "linux":
         from linux_skia import verify_archive, whole_link
         verify_archive(sdk / LIBRARY)
@@ -304,7 +309,7 @@ def package_sdk(build: Path, root: Path, android_sdk: Path = DEFAULT_ANDROID_SDK
         write_manifest(staged / SDK_MANIFEST, {
             **platform_fields(cpu, platform_name),
             **({key: manifest[key] for key in ("compiler", "whole_archive_symbol_versions")}
-               if platform_name == "linux" else {}),
+               if platform_name == "linux" else {key: manifest[key] for key in ("compiler", "xcode_version", "sdk_version", "elapsed_seconds")} if platform_name == "ios" else {}),
             "consumer_defines": manifest["consumer_defines"],
             "link_order": [LIBRARY],
             "shared_headers": "include",
@@ -355,7 +360,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", nargs="?", default="package",
                         choices=("package-headers", "package-licenses", "package",
-                                 "verify", "verify-headers", "verify-licenses"))
+                                 "verify", "verify-headers", "verify-licenses", "verify-manifests"))
     parser.add_argument("--source", type=Path, default=DEFAULT_SOURCE)
     parser.add_argument("--destination", type=Path, default=DEFAULT_DESTINATION)
     parser.add_argument("--build", type=Path)
@@ -374,6 +379,16 @@ def main() -> None:
         if args.build is None:
             parser.error("package requires --build")
         path = package_sdk(args.build.resolve(), args.destination.resolve(), args.android_sdk or DEFAULT_ANDROID_SDK)
+    elif args.action == "verify-manifests":
+        path = args.destination.resolve()
+        verify_headers(path / "include")
+        verify_licenses(path / "licenses")
+        for manifest_path in sorted(path.glob("*/release/manifest.json")):
+            manifest = read_json(manifest_path)
+            if manifest["skia_commit"] != PINNED_SKIA_COMMIT:
+                raise RuntimeError("Source mismatch: " + str(manifest_path))
+            verify_files(manifest_path.parent, manifest["files"])
+            print("Manifest verified:", manifest_path)
     elif args.action == "verify":
         if args.sdk is None:
             parser.error("verify requires --sdk")

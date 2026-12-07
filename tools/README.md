@@ -196,5 +196,37 @@ RTTI 子类检查在自定义 `SkBitmap::Allocator` 提供的像素内存上绘�
 ## 后续平台
 
 - Windows arm64 需增加对应工具链、COFF 架构检查和设备运行验证。
-- iOS 分别使用 `iphoneos` 和 `iphonesimulator` SDK。设备与模拟器各自核对
-  Mach-O 平台标记、最低版本及链接框架，继续检查 CoreText 符号和 ROM 字体输出。
+- iOS 模拟器不在当前发布范围；真机 arm64 入口见下节。
+
+## iOS arm64
+
+需要 Xcode 26.3 / iPhoneOS 26.2、Python 3.10+、Git、Ninja，最低 iOS 14.0。
+仅生成真机 arm64，不生成 arm64e、模拟器、bitcode 或 XCFramework。
+
+```sh
+python3 tools/build_skia.py all --platform ios --cpu arm64 --jobs 8
+python3 tools/package_skia_sdk.py package --build .local/ios-arm64 --destination .
+python3 tools/package_skia_sdk.py verify --sdk ios-arm64/release
+python3 tools/package_skia_sdk.py verify-manifests --destination .
+python3 tools/smoke_skia_sdk.py --sdk ios-arm64/release
+python3 tools/build_skia.py --self-test
+python3 tools/package_skia_sdk.py --self-test
+```
+
+`sync/configure/build/verify/print-config` 可独立运行。使用与 macOS 相同的固定源码、
+DEPS 同步、CPU 功能集合、PathOps 归档合入与无引用对象移除规则。
+GN 参数为 `target_os="ios" target_cpu="arm64" ios_min_target="14.0"`，
+SDK 和真实 clang 路径通过 `xcrun --sdk iphoneos --show-sdk-path` 和 `-f clang` 查询。
+M157 的原始 iOS GN 会无条件传入 `-arch arm64 -arch arm64e`；`ios_clang.py` 在调用
+真实 Apple clang 前仅移除后一对参数，保持上游源码不变，确保每个对象都只有 arm64。
+输出目录生成汇编预包含头，仅补充 `.build_version` 的 SDK 版本。
+
+`verify` 验证逐对象 IOS/minos 14.0/sdk 26.2、架构、无调试段/bitcode/本机路径、
+禁用功能/系统字体符号、RTTI 和 PathOps，强制整库链接并核对映像的平台与版本。
+`verify-manifests` 校验全部平台与共用目录的文件集合、大小、SHA-256 和源码提交。
+消费宏来自 GN 的原始头文件消费目标；CoreFoundation、CoreGraphics、ImageIO 已由
+整库链接和消费链接验证。共用 include/licenses 和其他平台文件不变。
+
+`smoke` 仅编译链接现有 `smoke_skia.cpp`，不准备图片或字体、不运行、不连接设备；
+可执行文件保留在 `.local/ios-link-smoke/`。运行时冒烟留待 OGPlay iOS App 真机验证。
+源码、GN 中间产物和日志仍使用既有忽略目录。

@@ -119,6 +119,7 @@ def main() -> None:
     args = parser.parse_args()
     sdk = args.sdk.resolve()
     manifest = verify_sdk(sdk, args.android_sdk)
+    ios = manifest["platform"] == "ios"
     windows = manifest["platform"] == "windows"
     linux = manifest["platform"] == "linux"
     cpu = manifest["target_cpu"]
@@ -130,6 +131,9 @@ def main() -> None:
         binary = root / "smoke_skia"
         headers = sdk.parent.parent / manifest["shared_headers"]
         compiler = [str(ndk.clang)] if ndk else ["/usr/bin/clang++", *link_flags(cpu)]
+        if ios:
+            from ios_skia import flags, tool
+            compiler = [tool("clang++"), *flags()]
         if linux:
             compiler = ["g++" if args.compiler == "gcc" else "clang++"]
         command = [*compiler, "-std=c++20", "-frtti", "-I", str(headers)]
@@ -158,6 +162,14 @@ def main() -> None:
             ndk.verify_executable(binary)
         print(f"{label}: C++20 link passed ({time.monotonic() - start:.2f}s)", flush=True)
 
+        if ios:
+            from ios_skia import verify_image
+            verify_image(binary)
+            saved = LOCAL / "ios-link-smoke"
+            saved.mkdir(exist_ok=True)
+            shutil.copyfile(binary, saved / "smoke_skia")
+            print("iOS smoke linked; not executed")
+            return
         prefix = []
         if not ndk and cpu == "x64" and platform.machine() == "arm64":
             prefix = ["/usr/bin/arch", "-x86_64"]

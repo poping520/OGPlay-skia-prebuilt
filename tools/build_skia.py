@@ -348,6 +348,9 @@ def bundled_dependencies(platform_name: str) -> dict[str, str]:
 
 
 def platform_fields(cpu: str, platform_name: str = "macos") -> dict:
+    if platform_name == "ios":
+        from ios_skia import fields
+        return fields(cpu)
     if platform_name == "linux":
         from linux_skia import fields
         return fields(cpu)
@@ -447,7 +450,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", nargs="?", default="all",
                         choices=("sync", "configure", "build", "verify", "all", "print-config"))
-    parser.add_argument("--platform", choices=("macos", "android", "windows", "linux"), default="macos")
+    parser.add_argument("--platform", choices=("macos", "android", "windows", "linux", "ios"), default="macos")
     parser.add_argument("--clang", type=Path, help="Windows LLVM installation directory")
     parser.add_argument("--cpu", choices=ARCHITECTURES)
     parser.add_argument("--android-sdk", type=Path, default=DEFAULT_ANDROID_SDK)
@@ -461,6 +464,10 @@ def main() -> None:
         return
     if args.jobs is not None and args.jobs < 1:
         parser.error("--jobs must be positive")
+    if args.platform == "ios":
+        from ios_skia import build_ios
+        build_ios(args)
+        return
     if args.platform == "windows":
         from windows_skia import build_windows
         build_windows(args)
